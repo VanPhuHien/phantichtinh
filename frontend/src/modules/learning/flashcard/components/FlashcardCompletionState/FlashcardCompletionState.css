@@ -1,0 +1,4 @@
+.flashcard-completion-state .empty-state__icon {
+  color: var(--color-success);
+  opacity: 1;
+}

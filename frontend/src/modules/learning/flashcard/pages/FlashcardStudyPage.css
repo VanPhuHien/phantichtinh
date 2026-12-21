@@ -1,0 +1,31 @@
+.flashcard-progress-track {
+  width: 100%;
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background-color: var(--color-surface-variant);
+}
+
+.flashcard-progress-bar {
+  height: 100%;
+  background-color: var(--color-primary);
+  transition: width 0.4s ease;
+}
+
+.flashcard-empty-topic {
+  padding: var(--spacing-xl);
+  text-align: center;
+}
+
+.flashcard-empty-placeholder {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-md);
+  min-height: 280px;
+  padding: var(--spacing-3xl);
+  border-radius: var(--radius-card-lg);
+  color: var(--color-text-disabled);
+}

@@ -1,0 +1,92 @@
+server:
+  forward-headers-strategy: framework
+
+app:
+  config-encryption-key: ${PROD_CONFIG_ENCRYPTION_KEY}
+  front-end-domain: "https://elingo.pro"
+  thread-pool:
+    scheduler:
+      default-pool-size: ${PROD_SCHEDULER_DEFAULT_POOL_SIZE:2}
+      battle-pool-size: ${PROD_SCHEDULER_BATTLE_POOL_SIZE:4}
+      speaking-pool-size: ${PROD_SCHEDULER_SPEAKING_POOL_SIZE:2}
+    async:
+      app:
+        core-pool-size: ${PROD_APP_ASYNC_CORE_POOL_SIZE:2}
+        max-pool-size: ${PROD_APP_ASYNC_MAX_POOL_SIZE:4}
+        queue-capacity: ${PROD_APP_ASYNC_QUEUE_CAPACITY:200}
+      email:
+        core-pool-size: ${PROD_EMAIL_CORE_POOL_SIZE:2}
+        max-pool-size: ${PROD_EMAIL_MAX_POOL_SIZE:4}
+        queue-capacity: ${PROD_EMAIL_QUEUE_CAPACITY:200}
+      gamification:
+        core-pool-size: ${PROD_GAMIFICATION_CORE_POOL_SIZE:2}
+        max-pool-size: ${PROD_GAMIFICATION_MAX_POOL_SIZE:4}
+        queue-capacity: ${PROD_GAMIFICATION_QUEUE_CAPACITY:1000}
+  google:
+    client-id: ${PROD_GOOGLE_CLIENT_ID}
+  community:
+    moderation:
+      scheduler:
+        enabled: ${PROD_MODERATION_SCHEDULER_ENABLED:true}
+      moderation-service:
+        base-url: ${PROD_MODERATION_SERVICE_URL:http://localhost:8000/v1/moderate/text}
+        token: ${PROD_MODERATION_SERVICE_TOKEN:}
+  ffmpeg:
+    path: ${PROD_FFMPEG_PATH:ffmpeg}
+    ffprobe-path: ${PROD_FFPROBE_PATH:ffprobe}
+    max-concurrent: ${PROD_MAX_CONCURRENT:1}
+
+spring:
+  datasource:
+    url: ${PROD_MYSQL_CONNECTION_URL} #?connectionTimeZone=Asia/Ho_Chi_Minh&forceConnectionTimeZoneToSession=true
+    username: ${PROD_MYSQL_USERNAME}
+    password: ${PROD_MYSQL_PASSWORD}
+  data:
+    redis:
+      host: ${PROD_REDIS_HOST:redis}
+      port: ${PROD_REDIS_PORT:6379}
+  jpa:
+    hibernate:
+      ddl-auto: ${PROD_DDL_AUTO:validate}
+    show-sql: false
+    properties:
+      hibernate:
+        default_batch_fetch_size: 50
+  mail:
+    host: ${PROD_MAIL_HOST}
+    port: ${PROD_MAIL_PORT}
+    username: ${PROD_MAIL_USERNAME}
+    password: ${PROD_MAIL_PASSWORD}
+
+jwt:
+  signer-key: ${PROD_JWT_SIGNER_KEY}
+
+r2:
+  account-id: ${PROD_R2_ACCOUNT_ID}
+  access-key: ${PROD_R2_ACCESS_KEY}
+  secret-key: ${PROD_R2_SECRET_KEY}
+  bucket: ${PROD_R2_BUCKET}
+  public-url: ${PROD_R2_PUBLIC_URL}   # custom domain trỏ tới R2
+  multipart-min-part-size: 5242880
+  presign-duration-minutes: 30
+
+springdoc:
+  swagger-ui:
+    enabled: false
+  api-docs:
+    enabled: false
+
+logging:
+  structured:
+    format:
+      console: logstash
+    json:
+      add:
+        service: elingo
+        env: prod
+  level:
+    root: INFO
+    org.springframework: WARN
+    org.springframework.boot: INFO
+    org.springframework.web.servlet.mvc.method.annotation.ExceptionHandlerExceptionResolver: ERROR
+    org.hibernate: WARN

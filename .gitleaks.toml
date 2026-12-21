@@ -1,0 +1,8 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Sonar key and test fixtures"
+paths = ['''backend/src/test/.*''']
+regexTarget = "line"
+regexes = ['''-Dsonar\.projectKey=''']

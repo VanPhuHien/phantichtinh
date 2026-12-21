@@ -1,0 +1,232 @@
+name: Frontend CI - main
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/frontend-ci-main.yml'
+  pull_request:
+    branches:
+      - main
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/frontend-ci-main.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-ci-main-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: "22"
+  ONNXRUNTIME_NODE_INSTALL_CUDA: skip
+
+defaults:
+  run:
+    working-directory: frontend
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1. LINT
+  # ---------------------------------------------------------------------------
+  lint:
+    name: 1. Lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run Lint
+        run: npm run lint
+
+  # ---------------------------------------------------------------------------
+  # 2. BUILD
+  # ---------------------------------------------------------------------------
+  build:
+    name: 2. Build
+    needs: lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build Frontend
+        run: npm run build
+
+  # ---------------------------------------------------------------------------
+  # 3a. TEST - UNIT (+ coverage)  -> nguồn coverage duy nhất gửi lên SonarQube
+  # ---------------------------------------------------------------------------
+  test-unit:
+    name: 3a. Test - Unit (+ coverage)
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run Unit Test Coverage
+        run: npm run test:unit:coverage
+
+  # ---------------------------------------------------------------------------
+  # 3b. TEST - INTEGRATION (không tính coverage)
+  # Chỉ chạy khi mở/cập nhật PR vào main; lúc merge (push main) bỏ qua
+  # ---------------------------------------------------------------------------
+  test-integration:
+    name: 3b. Test - Integration
+    needs: build
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run Integration Test
+        run: npm run test:integration
+
+  # ---------------------------------------------------------------------------
+  # 4. SONARQUBE (chạy ở cả PR và push main, coverage chỉ từ unit test)
+  # ---------------------------------------------------------------------------
+  sonarqube:
+    name: 4. SonarQube
+    needs: test-unit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run Unit Test Coverage
+        run: npm run test:unit:coverage
+
+      - name: SonarQube Scan
+        uses: SonarSource/sonarqube-scan-action@v8.1.0
+        with:
+          projectBaseDir: ./frontend
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN_FRONTEND }}
+
+      # - name: SonarQube Quality Gate Check
+      #   uses: SonarSource/sonarqube-quality-gate-action@d304d050d930b02a896b0f85935344f023928496 # v1.1.0
+      #   with:
+      #     scanMetadataReportFile: ./frontend/.scannerwork/report-task.txt
+      #   timeout-minutes: 5
+      #   env:
+      #     SONAR_TOKEN: ${{ secrets.SONAR_TOKEN_FRONTEND }}
+
+  # ---------------------------------------------------------------------------
+  # 5. SECURITY / DEPENDENCY SCANNING
+  # ---------------------------------------------------------------------------
+  security:
+    name: 5. Security & Dependency Scanning
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+      security-events: write
+    env:
+      TRIVY_DB_REPOSITORY: ghcr.io/aquasecurity/trivy-db
+      TRIVY_SKIP_VERSION_CHECK: 'true'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      # ---- 5a. Secret scanning (Gitleaks) ---------------------------------
+      - name: Gitleaks secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # ---- 5b. Dependency / source scanning (Trivy) -----------------------
+      - name: Trivy - print findings (table)
+        uses: aquasecurity/trivy-action@0.35.0
+        with:
+          scan-type: fs
+          scan-ref: frontend
+          scanners: vuln,misconfig,secret
+          trivyignores: frontend/.trivyignore
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          format: table
+          exit-code: '0'
+
+      - name: Trivy - scan filesystem (source, dependency, config)
+        uses: aquasecurity/trivy-action@0.35.0
+        with:
+          scan-type: fs
+          scan-ref: frontend
+          scanners: vuln,misconfig,secret
+          trivyignores: frontend/.trivyignore
+          exit-code: '1'
+          severity: CRITICAL,HIGH
+          limit-severities-for-sarif: true
+          ignore-unfixed: true
+          format: sarif
+          output: trivy-fe.sarif
+
+      - name: Upload Trivy filesystem SARIF
+        if: always() && hashFiles('trivy-fe.sarif') != ''
+        continue-on-error: true   # repo private không có GHAS thì upload SARIF sẽ lỗi, không chặn pipeline
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: trivy-fe.sarif
+          category: trivy-frontend
